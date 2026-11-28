@@ -1,0 +1,8 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+.ruff_cache/
+.idea/
+.DS_Store

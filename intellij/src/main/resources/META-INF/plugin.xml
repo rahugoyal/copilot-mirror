@@ -1,0 +1,14 @@
+<idea-plugin>
+    <id>com.copilotmirror.plugin</id>
+    <name>Copilot Mirror</name>
+    <vendor email="support@copilotmirror.dev" url="https://copilotmirror.dev">Copilot Mirror</vendor>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow
+            id="Copilot Mirror"
+            anchor="right"
+            factoryClass="com.copilotmirror.plugin.CopilotToolWindowFactory" />
+    </extensions>
+</idea-plugin>

@@ -1,0 +1,26 @@
+# Secrets & environment
+.env
+.env.*
+
+# Python / Backend
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Gradle / IntelliJ Plugin
+.gradle/
+build/
+out/
+*.iml
+.idea/
+
+# macOS
+.DS_Store
+
+# IntelliJ Platform sandbox & caches
+.intellijPlatform/
+intellij/.intellijPlatform/
+**/sandbox/

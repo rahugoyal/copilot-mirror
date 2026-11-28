@@ -1,0 +1,7 @@
+langchain
+langchain-core
+langchain-groq
+langchain-google-genai
+python-dotenv
+langgraph
+fastapi
