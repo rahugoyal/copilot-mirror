@@ -9,6 +9,6 @@
         <toolWindow
             id="Copilot Mirror"
             anchor="right"
-            factoryClass="com.copilotmirror.plugin.CopilotToolWindowFactory" />
+            factoryClass="com.copilot_mirror.plugin.CopilotToolWindowFactory" />
     </extensions>
 </idea-plugin>

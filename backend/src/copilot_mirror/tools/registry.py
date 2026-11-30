@@ -68,6 +68,10 @@ class ToolRegistry:
         definition = self.get_definition(tool_name)
 
         if definition is not None and definition.approval == ApprovalPolicy.ALWAYS:
+            print(
+                f"[registry] interrupting for tool={tool_name} args={tool_args}",
+                flush=True,
+            )
             decision = interrupt(
                 {
                     "action": "approve_tool_call",
@@ -76,6 +80,8 @@ class ToolRegistry:
                     "args": tool_args,
                 }
             )
+
+
             approved = (
                 decision is True
                 or (

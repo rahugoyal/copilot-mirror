@@ -1,4 +1,4 @@
-package com.copilotmirror.plugin
+package com.copilot_mirror.plugin
 
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPanel

@@ -1,14 +1,19 @@
-from typing import Annotated, TypedDict
+from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from typing import Annotated, Any, TypedDict
+import asyncio
 
 from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
-from langchain_core.messages import AnyMessage, ToolMessage, SystemMessage
+from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
+from langchain_core.tools import BaseTool
+from langgraph.errors import GraphInterrupt
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.types import RetryPolicy
-from langgraph.errors import GraphInterrupt
+
 from copilot_mirror.tools.registry import ToolRegistry
 
 ASK_MODE_SYSTEM_PROMPT = """
@@ -23,14 +28,34 @@ You are in Change Mode for this workspace.
 1. Inspect relevant files first using read_file, search_text, or search_symbols before editing.
 2. Prefer replace_in_file for surgical edits to existing files; use write_file only for creating new files or full rewrites.
 3. Never call delete_file unless the user explicitly asks to delete a file.
-4. Keep changes minimal, accurate, and aligned with existing code style.
+4. Once the requested change is applied, stop calling write tools and give a concise summary of what changed.
 """
+
+McpToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any] | Any]
+
 
 class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
 
 
-def make_tools_node(registry: ToolRegistry):
+def _run_maybe_async(coro_or_val: Any) -> Any:
+    if not asyncio.iscoroutine(coro_or_val):
+        return coro_or_val
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro_or_val)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro_or_val).result()
+
+
+def make_tools_node(
+    registry: ToolRegistry,
+    mcp_tool_names: set[str] | None = None,
+    mcp_executor: McpToolExecutor | None = None,
+):
+    mcp_names = mcp_tool_names or set()
+
     def tools_node(state: AgentState) -> dict:
         messages = state["messages"]
         last_message = messages[-1]
@@ -43,11 +68,19 @@ def make_tools_node(registry: ToolRegistry):
             call_id = call["id"]
 
             try:
-                output = registry.execute_with_approval(name, args)
+                if name in mcp_names:
+                    if mcp_executor is None:
+                        raise RuntimeError(
+                            f"MCP tool '{name}' called, but no host MCP executor is configured"
+                        )
+                    output = _run_maybe_async(mcp_executor(name, args))
+                else:
+                    output = registry.execute_with_approval(name, args)
             except GraphInterrupt:
                 raise
             except Exception as exc:
                 output = f"Error executing '{name}': {type(exc).__name__}: {exc}"
+
             tool_messages.append(
                 ToolMessage(content=str(output), tool_call_id=call_id)
             )
@@ -57,9 +90,22 @@ def make_tools_node(registry: ToolRegistry):
     return tools_node
 
 
-def build_agent_graph(model, registry: ToolRegistry, checkpointer=None, system_prompt: str | None = None,):
-    model_with_tools = model.bind_tools(registry.get_tools())
-    tools_node = make_tools_node(registry)
+def build_agent_graph(
+    model,
+    registry: ToolRegistry,
+    checkpointer=None,
+    system_prompt: str | None = None,
+    extra_tools: Sequence[BaseTool] = (),
+    mcp_executor: McpToolExecutor | None = None,
+):
+    all_tools = [*registry.get_tools(), *extra_tools]
+    model_with_tools = model.bind_tools(all_tools)
+    mcp_tool_names = {t.name for t in extra_tools}
+    tools_node = make_tools_node(
+        registry,
+        mcp_tool_names=mcp_tool_names,
+        mcp_executor=mcp_executor,
+    )
 
     def model_node(state: AgentState) -> dict:
         print("Node Model")

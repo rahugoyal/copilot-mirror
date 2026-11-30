@@ -1,11 +1,14 @@
-package com.copilotmirror.plugin
+package com.copilot_mirror.plugin
 
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPanel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
+import kotlinx.coroutines.runBlocking
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import java.awt.event.KeyAdapter
@@ -19,15 +22,21 @@ import javax.swing.SwingUtilities
 
 class CopilotPanel(
     private val project: Project,
-) : JBPanel<CopilotPanel>(BorderLayout()) {
+) : JBPanel<CopilotPanel>(BorderLayout()), Disposable {
 
     private val client = BackendClient("http://127.0.0.1:8000")
+    private val mcpService = service<McpHostService>()
     private val executor = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var discoveredTools: List<DiscoveredMcpTool> = emptyList()
 
     private var threadId: String? = null
     private var currentMode: String = "Ask"
 
     private val modeSelector = JComboBox(arrayOf("Ask", "Change"))
+    private val reloadMcpButton = JButton("Reload MCP")
+    private val mcpStatusLabel = JBLabel("MCP: loading...")
     private val activeFileLabel = JBLabel("No active file")
     private val chatList = JPanel().apply {
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -43,6 +52,8 @@ class CopilotPanel(
             val topControls = JPanel(FlowLayout(FlowLayout.LEFT)).apply {
                 add(JBLabel("Mode:"))
                 add(modeSelector)
+                add(reloadMcpButton)
+                add(mcpStatusLabel)
             }
             add(topControls, BorderLayout.WEST)
             add(activeFileLabel, BorderLayout.SOUTH)
@@ -58,6 +69,9 @@ class CopilotPanel(
         add(inputPanel, BorderLayout.SOUTH)
 
         refreshActiveFile()
+        reloadMcpServers()
+
+        reloadMcpButton.addActionListener { reloadMcpServers() }
         sendButton.addActionListener { handleSend() }
         promptInput.addKeyListener(
             object : KeyAdapter() {
@@ -69,6 +83,28 @@ class CopilotPanel(
                 }
             }
         )
+    }
+
+    private fun reloadMcpServers() {
+        reloadMcpButton.isEnabled = false
+        mcpStatusLabel.text = "MCP: loading..."
+        executor.submit {
+            try {
+                val tools = runBlocking { mcpService.reloadAndDiscover() }
+                discoveredTools = tools
+                SwingUtilities.invokeLater {
+                    mcpStatusLabel.text = "MCP: ${tools.size} tool(s)"
+                    reloadMcpButton.isEnabled = true
+                }
+            } catch (ex: Exception) {
+                discoveredTools = emptyList()
+                SwingUtilities.invokeLater {
+                    mcpStatusLabel.text = "MCP: error"
+                    addMessage("<b>MCP Warning:</b> ${escapeHtml(ex.message ?: ex.toString())}")
+                    reloadMcpButton.isEnabled = true
+                }
+            }
+        }
     }
 
     private fun refreshActiveFile() {
@@ -96,6 +132,7 @@ class CopilotPanel(
                     mode = mode,
                     prompt = prompt,
                     activeFile = activeFile,
+                    discoveredTools = discoveredTools,
                 )
                 SwingUtilities.invokeLater {
                     handleBackendResponse(rawJson)
@@ -190,4 +227,9 @@ class CopilotPanel(
         raw.replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
+
+    override fun dispose() {
+        mcpService.closeAll()
+        executor.shutdownNow()
+    }
 }
