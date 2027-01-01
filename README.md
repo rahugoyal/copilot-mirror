@@ -12,7 +12,10 @@ Local AI coding assistant with a Python/FastAPI/LangGraph backend (`backend/`) a
 │   ├── requirement.txt         # Python dependencies
 │   ├── src/copilot_mirror/
 │   │   ├── api/
-│   │   │   └── app.py          # FastAPI bridge (/chat, /chat/approve)
+│   │   │   ├── app.py          # FastAPI app factory
+│   │   │   ├── routes/chat.py  # /chat and /chat/approve router
+│   │   │   ├── schemas.py      # Pydantic request models
+│   │   │   └── service.py      # Chat & approval orchestration
 │   │   ├── agents/
 │   │   │   ├── agent_graph.py  # LangGraph Ask / Change mode agent loop
 │   │   │   ├── graph.py        # Intent-routing graph
@@ -27,7 +30,10 @@ Local AI coding assistant with a Python/FastAPI/LangGraph backend (`backend/`) a
 │   │   │   ├── registry.py     # Tool registry & approval policies
 │   │   │   └── workspace_tools.py
 │   │   └── workspace/
-│   │       └── model.py        # Safe workspace file operations
+│   │       ├── constants.py    # Limits, ignore lists, sensitive patterns
+│   │       ├── security.py     # Path & binary safety checks
+│   │       ├── search.py       # Text search, AST symbol search, overview
+│   │       └── model.py        # Workspace read/write/replace/delete API
 │   └── tests/                  # Unit & LLM-marked tests
 └── intellij/                   # IntelliJ / PyCharm Gradle plugin
     └── src/main/kotlin/com/copilot_mirror/plugin/
