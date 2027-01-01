@@ -1,10 +1,11 @@
 package com.copilot_mirror.plugin
 
-
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -24,6 +25,7 @@ data class ChatRequestPayload(
     val thread_id: String? = null,
     val mode: String = "Ask",
     val prompt: String,
+    val workspace_root: String? = null,
     val active_file: String? = null,
     val mcp_tools: List<McpToolPayload> = emptyList(),
 )
@@ -33,6 +35,27 @@ data class ApproveRequestPayload(
     val thread_id: String,
     val mode: String = "Change",
     val approved: Boolean,
+    val workspace_root: String? = null,
+)
+
+@Serializable
+data class InterruptPayload(
+    val action: String = "approve_tool_call",
+    val tool: String = "write_file",
+    val risk: String = "write",
+    val args: JsonObject = JsonObject(emptyMap()),
+) {
+    fun argString(key: String): String? =
+        args[key]?.jsonPrimitive?.contentOrNull
+}
+
+@Serializable
+data class BackendResponsePayload(
+    val thread_id: String? = null,
+    val workspace_root: String? = null,
+    val status: String = "completed",
+    val reply: String? = null,
+    val interrupt: InterruptPayload? = null,
 )
 
 class BackendClient(
@@ -52,13 +75,15 @@ class BackendClient(
         threadId: String?,
         mode: String,
         prompt: String,
+        workspaceRoot: String?,
         activeFile: String?,
         discoveredTools: List<DiscoveredMcpTool> = emptyList(),
-    ): String {
+    ): BackendResponsePayload {
         val payload = ChatRequestPayload(
             thread_id = threadId,
             mode = mode,
             prompt = prompt,
+            workspace_root = workspaceRoot,
             active_file = activeFile,
             mcp_tools = discoveredTools.map { tool ->
                 McpToolPayload(
@@ -68,16 +93,24 @@ class BackendClient(
                 )
             },
         )
-        return postJson("/chat", json.encodeToString(payload))
+        val raw = postJson("/chat", json.encodeToString(payload))
+        return json.decodeFromString(raw)
     }
 
-    fun sendApproval(threadId: String, mode: String, approved: Boolean): String {
+    fun sendApproval(
+        threadId: String,
+        mode: String,
+        approved: Boolean,
+        workspaceRoot: String?,
+    ): BackendResponsePayload {
         val payload = ApproveRequestPayload(
             thread_id = threadId,
             mode = mode,
             approved = approved,
+            workspace_root = workspaceRoot,
         )
-        return postJson("/chat/approve", json.encodeToString(payload))
+        val raw = postJson("/chat/approve", json.encodeToString(payload))
+        return json.decodeFromString(raw)
     }
 
     private fun postJson(path: String, jsonBody: String): String {
@@ -86,7 +119,7 @@ class BackendClient(
             .uri(URI.create("$baseUrl$path"))
             .version(HttpClient.Version.HTTP_1_1)
             .header("Content-Type", "application/json; charset=utf-8")
-            .timeout(Duration.ofSeconds(60))
+            .timeout(Duration.ofSeconds(90))
             .POST(HttpRequest.BodyPublishers.ofByteArray(bytes))
             .build()
 
