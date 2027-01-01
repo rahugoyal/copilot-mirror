@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 from pydantic import BaseModel, Field
 
-from copilot_mirror.errors import ModelError
+from copilot_mirror.core.errors import ModelError
 
 
 class IntentDecision(BaseModel):

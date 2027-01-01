@@ -6,7 +6,7 @@ from typing import Any
 from langchain_core.tools import BaseTool
 from langgraph.types import interrupt
 
-from copilot_mirror.errors import ToolError
+from copilot_mirror.core.errors import ToolError
 from copilot_mirror.tools.workspace_tools import (
     create_delete_file_tool,
     create_list_files_tool,

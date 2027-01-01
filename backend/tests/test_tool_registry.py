@@ -1,6 +1,6 @@
 import pytest
 
-from copilot_mirror.errors import ToolError
+from copilot_mirror.core.errors import ToolError
 from copilot_mirror.tools.registry import (
     ApprovalPolicy,
     ToolRisk,

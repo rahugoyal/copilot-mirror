@@ -12,13 +12,13 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 from pydantic import BaseModel
 
-from copilot_mirror.agent_graph import (
+from copilot_mirror.agents.agent_graph import (
     ASK_MODE_SYSTEM_PROMPT,
     CHANGE_MODE_SYSTEM_PROMPT,
     build_agent_graph,
 )
-from copilot_mirror.mcp_tools import mcp_schemas_to_langchain_tools
-from copilot_mirror.model import create_model
+from copilot_mirror.core.model import create_model
+from copilot_mirror.mcp.tools import mcp_schemas_to_langchain_tools
 from copilot_mirror.tools.registry import build_workspace_registries
 from copilot_mirror.workspace.model import Workspace
 

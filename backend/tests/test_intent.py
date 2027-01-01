@@ -2,8 +2,8 @@
 import pytest
 from dotenv import load_dotenv
 
-from copilot_mirror.model import create_model
-from copilot_mirror.intent import classify_intent
+from copilot_mirror.agents.intent import classify_intent
+from copilot_mirror.core.model import create_model
 
 load_dotenv(override=True)
 

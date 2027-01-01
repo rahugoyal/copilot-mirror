@@ -12,15 +12,15 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.types import Command
 
-from copilot_mirror.intent import classify_intent
-from copilot_mirror.model import create_model
-from copilot_mirror.tools.registry import build_workspace_registries
-from copilot_mirror.workspace.model import Workspace
-from copilot_mirror.agent_graph import (
+from copilot_mirror.agents.agent_graph import (
     ASK_MODE_SYSTEM_PROMPT,
     CHANGE_MODE_SYSTEM_PROMPT,
     build_agent_graph,
 )
+from copilot_mirror.agents.intent import classify_intent
+from copilot_mirror.core.model import create_model
+from copilot_mirror.tools.registry import build_workspace_registries
+from copilot_mirror.workspace.model import Workspace
 
 class AssistantState(TypedDict):
     user_request: str
