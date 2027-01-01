@@ -30,5 +30,5 @@ dependencies {
 }
 
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.RunIdeTask>("runIde") {
-    args("/Users/rahul/PycharmProjects/copilot_mirror")
+    args("/Users/rahul/PycharmProjects/copilot-mirror")
 }

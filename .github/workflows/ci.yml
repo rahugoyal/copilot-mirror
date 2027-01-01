@@ -35,9 +35,7 @@ jobs:
         run: python -m compileall -q src
 
       - name: Run unit tests (no LLM key required)
-        env:
-          PYTHONPATH: src
-        run: pytest tests/test_workspace.py
+        run: pytest tests -m "not llm"
 
   intellij-plugin:
     name: IntelliJ Plugin (Gradle)

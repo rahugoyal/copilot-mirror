@@ -2,7 +2,7 @@ from langchain_groq import ChatGroq
 
 def create_model(
         temperature: float = 0.0,
-        max_tokens: int = 1000
+        max_tokens: int = 4096
 ) -> ChatGroq:
     return ChatGroq(
         temperature=temperature,

@@ -13,6 +13,7 @@ def model():
     return create_model(temperature=0.0)
 
 
+@pytest.mark.llm
 @pytest.mark.parametrize(
     (
             "user_request",

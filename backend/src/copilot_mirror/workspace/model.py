@@ -366,7 +366,10 @@ class Workspace:
         if resolved_path.exists() and resolved_path.is_dir():
             raise ValueError(f"Cannot overwrite a directory: {path}")
 
-        if not self.is_supported_file(resolved_path):
+        if resolved_path.suffix.lower() in BINARY_SUFFIXES:
+            raise ValueError(f"Unsupported target file type: {path}")
+
+        if resolved_path.exists() and not self.is_supported_file(resolved_path):
             raise ValueError(f"Unsupported target file type: {path}")
 
         parent = resolved_path.parent
