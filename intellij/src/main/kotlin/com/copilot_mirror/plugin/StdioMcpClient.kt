@@ -19,42 +19,79 @@ import java.io.BufferedWriter
 import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.util.ArrayDeque
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 
 class StdioMcpClient(
     val serverName: String,
-    private val config: McpServerConfig
+    private val config: McpServerConfig,
+    private val requestTimeoutSeconds: Long = 15,
 ) : AutoCloseable {
     private val json = Json { ignoreUnknownKeys = true }
     private val rpcId = AtomicInteger(1)
     private val ioMutex = Mutex()
+    private val stderrLines = ArrayDeque<String>()
+    private val readExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "mcp-read-$serverName").apply { isDaemon = true }
+    }
 
     private val process: Process = ProcessBuilder(listOf(config.command) + config.args)
         .apply {
             config.cwd?.let { directory(File(it)) }
             environment().putAll(config.env)
-            redirectError(ProcessBuilder.Redirect.INHERIT)
         }
         .start()
 
     private val writer = BufferedWriter(OutputStreamWriter(process.outputStream, Charsets.UTF_8))
     private val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8))
+    private val stderrThread = Thread({
+        runCatching {
+            BufferedReader(InputStreamReader(process.errorStream, Charsets.UTF_8)).useLines { lines ->
+                lines.forEach { line ->
+                    synchronized(stderrLines) {
+                        if (stderrLines.size >= 20) stderrLines.removeFirst()
+                        stderrLines.addLast(line)
+                    }
+                }
+            }
+        }
+    }, "mcp-stderr-$serverName").apply {
+        isDaemon = true
+        start()
+    }
+
+    private fun recentStderr(): String = synchronized(stderrLines) {
+        if (stderrLines.isEmpty()) "" else "\nstderr:\n" + stderrLines.joinToString("\n")
+    }
+
+    private fun readLineWithTimeout(): String? {
+        val future = readExecutor.submit<String?> { reader.readLine() }
+        return try {
+            future.get(requestTimeoutSeconds, TimeUnit.SECONDS)
+        } catch (ex: TimeoutException) {
+            future.cancel(true)
+            error("MCP server '$serverName' timed out after ${requestTimeoutSeconds}s${recentStderr()}")
+        }
+    }
 
     suspend fun initialize(): JsonObject = withContext(Dispatchers.IO) {
         val initResp = sendRequest(
             method = "initialize",
             params = buildJsonObject {
-                put("protocolVersion", "2026-07-28")
+                put("protocolVersion", "2024-11-05")
                 put("capabilities", buildJsonObject {})
                 putJsonObject("clientInfo") {
                     put("name", "copilot-mirror-intellij")
                     put("version", "0.1.0")
                 }
-            }
+            },
         )
         sendNotification(
             method = "notifications/initialized",
-            params = buildJsonObject {}
+            params = buildJsonObject {},
         )
         initResp
     }
@@ -70,7 +107,7 @@ class StdioMcpClient(
             params = buildJsonObject {
                 put("name", toolName)
                 put("arguments", arguments)
-            }
+            },
         )
     }
 
@@ -86,8 +123,8 @@ class StdioMcpClient(
             writeLine(json.encodeToString(JsonObject.serializer(), payload))
 
             while (true) {
-                val line = reader.readLine()
-                    ?: error("MCP server '$serverName' closed stdout unexpectedly")
+                val line = readLineWithTimeout()
+                    ?: error("MCP server '$serverName' closed stdout unexpectedly${recentStderr()}")
                 if (line.isBlank()) continue
                 val obj = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
                 val respId = obj["id"]?.jsonPrimitive?.intOrNull
@@ -124,8 +161,13 @@ class StdioMcpClient(
     override fun close() {
         runCatching { writer.close() }
         runCatching { reader.close() }
+        readExecutor.shutdownNow()
         if (process.isAlive) {
             process.destroy()
+            if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+            }
         }
+        stderrThread.interrupt()
     }
 }

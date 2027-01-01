@@ -5,3 +5,5 @@ langchain-google-genai
 python-dotenv
 langgraph
 fastapi
+uvicorn
+mcp

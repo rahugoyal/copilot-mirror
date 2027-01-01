@@ -1,10 +1,11 @@
 from pathlib import Path
 from typing import Annotated, TypedDict
 
-from dotenv import load_dotenv
-from langchain_core.runnables import Runnable, RunnableConfig
+from langchain_core.runnables import RunnableConfig
 
-load_dotenv(override=True)
+from copilot_mirror.core.config import load_backend_env
+
+load_backend_env()
 
 from langchain_core.messages import AIMessage, AnyMessage
 from langgraph.checkpoint.memory import InMemorySaver

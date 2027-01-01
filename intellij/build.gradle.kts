@@ -30,5 +30,8 @@ dependencies {
 }
 
 tasks.named<org.jetbrains.intellij.platform.gradle.tasks.RunIdeTask>("runIde") {
-    args("/Users/rahul/PycharmProjects/copilot-mirror")
+    val targetProject = providers.gradleProperty("targetProject").orNull
+    if (!targetProject.isNullOrBlank()) {
+        args(targetProject)
+    }
 }
