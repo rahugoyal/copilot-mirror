@@ -7,7 +7,7 @@ Local AI coding assistant with a Python/FastAPI/LangGraph backend (`backend/`) a
 .
 ├── .github/workflows/ci.yml    # GitHub Actions CI (backend tests + plugin build)
 ├── backend/
-│   ├── .env.example            # Template for GROQ_API_KEY & COPILOT_MIRROR_WORKSPACE
+│   ├── .env            # Template for GROQ_API_KEY & COPILOT_MIRROR_WORKSPACE
 │   ├── pyproject.toml          # pytest configuration
 │   ├── requirement.txt         # Python dependencies
 │   ├── src/copilot_mirror/

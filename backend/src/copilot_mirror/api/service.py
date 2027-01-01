@@ -7,7 +7,8 @@ from uuid import uuid4
 
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
+BACKEND_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+load_dotenv(dotenv_path=BACKEND_ENV_FILE, override=True)
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
@@ -104,6 +105,11 @@ def _format_graph_output(
 
     last_msg = values["messages"][-1] if values.get("messages") else None
     reply_text = getattr(last_msg, "content", "") if last_msg else ""
+    if not reply_text and getattr(last_msg, "tool_calls", None):
+        reply_text = (
+            "Stopped after reaching the maximum tool-call limit for this turn. "
+            "Check the backend terminal logs ([tools] ...) to see why the model kept retrying."
+        )
     return {
         "thread_id": thread_id,
         "workspace_root": str(workspace_root) if workspace_root else None,
