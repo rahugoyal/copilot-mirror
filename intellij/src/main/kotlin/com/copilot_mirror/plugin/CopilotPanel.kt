@@ -34,7 +34,11 @@ class CopilotPanel(
     private val project: Project,
 ) : JBPanel<CopilotPanel>(BorderLayout(0, 8)), Disposable {
 
-    private val client = BackendClient("http://127.0.0.1:8000")
+    private val client = BackendClient(
+        System.getProperty("copilot.mirror.backendUrl")
+            ?: System.getenv("COPILOT_MIRROR_BACKEND_URL")
+            ?: "http://127.0.0.1:8000",
+    )
     private val mcpService = service<McpHostService>()
     private val chatExecutor = Executors.newSingleThreadExecutor()
     private val mcpExecutor = Executors.newSingleThreadExecutor()

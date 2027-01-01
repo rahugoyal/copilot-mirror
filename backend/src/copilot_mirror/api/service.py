@@ -1,14 +1,12 @@
-import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from dotenv import load_dotenv
+from copilot_mirror.core.config import get_default_workspace_root, load_backend_env
 
-BACKEND_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
-load_dotenv(dotenv_path=BACKEND_ENV_FILE, override=True)
+load_backend_env()
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
@@ -20,13 +18,10 @@ from copilot_mirror.agents.agent_graph import (
 )
 from copilot_mirror.api.schemas import ApproveRequest, ChatRequest
 from copilot_mirror.core.model import create_model
-from copilot_mirror.mcp.tools import mcp_schemas_to_langchain_tools
 from copilot_mirror.tools.registry import ToolRegistry, build_workspace_registries
 from copilot_mirror.workspace.model import Workspace
 
-DEFAULT_WORKSPACE_ROOT = Path(
-    os.getenv("COPILOT_MIRROR_WORKSPACE", "/Users/rahul/PycharmProjects/copilot-mirror")
-).resolve()
+DEFAULT_WORKSPACE_ROOT = get_default_workspace_root()
 
 _model = create_model(temperature=0.0)
 _checkpointer = InMemorySaver()
@@ -48,6 +43,7 @@ _thread_graphs: dict[str, Any] = {}
 
 
 def get_workspace_session(workspace_root: str | None = None) -> WorkspaceSession:
+    """Retrieve or initialize the workspace session and tool/agent graphs for a given workspace root path."""
     raw_root = Path(workspace_root).expanduser().resolve() if workspace_root else DEFAULT_WORKSPACE_ROOT
     with _session_lock:
         existing = _workspace_sessions.get(raw_root)
@@ -88,6 +84,26 @@ def _extract_interrupt_payload(state: Any) -> Any | None:
     return None
 
 
+def _normalize_message_content(content: Any) -> str:
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict):
+                text = block.get("text")
+                if text:
+                    parts.append(str(text))
+            else:
+                parts.append(str(block))
+        return "\n".join(parts)
+    return str(content)
+
+
 def _format_graph_output(
     thread_id: str,
     values: dict[str, Any],
@@ -104,7 +120,7 @@ def _format_graph_output(
         }
 
     last_msg = values["messages"][-1] if values.get("messages") else None
-    reply_text = getattr(last_msg, "content", "") if last_msg else ""
+    reply_text = _normalize_message_content(getattr(last_msg, "content", "")) if last_msg else ""
     if not reply_text and getattr(last_msg, "tool_calls", None):
         reply_text = (
             "Stopped after reaching the maximum tool-call limit for this turn. "
@@ -120,33 +136,14 @@ def _format_graph_output(
 
 
 def _select_graph_for_request(req: ChatRequest, session: WorkspaceSession):
-    if not req.mcp_tools:
-        return session.change_graph if req.mode == "Change" else session.ask_graph
-
-    system_prompt = (
-        CHANGE_MODE_SYSTEM_PROMPT if req.mode == "Change" else ASK_MODE_SYSTEM_PROMPT
-    )
-    registry = session.write_registry if req.mode == "Change" else session.read_registry
-
-    async def _host_mcp_executor(tool_name: str, args: dict[str, Any]) -> str:
-        # Hook this to IntelliJ host tool execution callback when wiring full MCP execution.
-        return (
-            f"MCP_TOOL_REQUEST: name={tool_name} args={args} "
-            "(executed by IntelliJ host McpHostService)"
+    if req.mcp_tools:
+        # Host-side MCP execution callback is not wired yet; avoid binding stub tools
+        # that return placeholder strings and trap the model in a retry loop.
+        print(
+            f"[api] received {len(req.mcp_tools)} MCP tool spec(s); using built-in workspace tools",
+            flush=True,
         )
-
-    lc_mcp_tools = mcp_schemas_to_langchain_tools(
-        [t.model_dump() for t in req.mcp_tools],
-        executor=_host_mcp_executor,
-    )
-    return build_agent_graph(
-        _model,
-        registry,
-        checkpointer=_checkpointer,
-        system_prompt=system_prompt,
-        extra_tools=lc_mcp_tools,
-        mcp_executor=_host_mcp_executor,
-    )
+    return session.change_graph if req.mode == "Change" else session.ask_graph
 
 
 def _format_user_content(req: ChatRequest, workspace_root: Path) -> str:
@@ -173,7 +170,7 @@ def run_chat(req: ChatRequest) -> dict[str, Any]:
 
     cfg = {
         "configurable": {"thread_id": thread_id},
-        "recursion_limit": 15,
+        "recursion_limit": 25,
     }
     user_content = _format_user_content(req, session.workspace.root)
 
@@ -215,7 +212,7 @@ def run_approval(req: ApproveRequest) -> dict[str, Any]:
     )
     cfg = {
         "configurable": {"thread_id": req.thread_id},
-        "recursion_limit": 15,
+        "recursion_limit": 25,
     }
 
     for chunk in graph.stream(

@@ -3,9 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Any, TypedDict
 import asyncio
 
-from dotenv import load_dotenv
+from copilot_mirror.core.config import load_backend_env
 
-load_dotenv(override=True)
+load_backend_env()
 
 from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
@@ -41,6 +41,7 @@ class AgentState(TypedDict):
 
 
 def _run_maybe_async(coro_or_val: Any) -> Any:
+    """Run a coroutine or return value synchronously, handling running event loops if present."""
     if not asyncio.iscoroutine(coro_or_val):
         return coro_or_val
     try:
@@ -56,6 +57,7 @@ MAX_MODEL_CONTEXT_CHARS = 28_000
 
 
 def _truncate_tool_output(text: str, max_chars: int = MAX_TOOL_OUTPUT_CHARS) -> str:
+    """Truncate tool output text if it exceeds the maximum character limit and append an explanatory note."""
     if len(text) <= max_chars:
         return text
     omitted = len(text) - max_chars

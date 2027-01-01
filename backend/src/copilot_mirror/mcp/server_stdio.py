@@ -11,9 +11,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger("copilot_mirror.mcp_stdio")
 
-WORKSPACE_DIR = Path(
-    os.getenv("COPILOT_MIRROR_WORKSPACE", "/Users/rahul/PycharmProjects/copilot-mirror")
-).resolve()
+from copilot_mirror.core.config import get_default_workspace_root
+
+WORKSPACE_DIR = get_default_workspace_root()
 
 server = MCPServer("CopilotMirrorWorkspace")
 
